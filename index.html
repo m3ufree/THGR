@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>THE XORROR GAME REBIRTH</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🪱</text></svg>">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #000; font-family: 'Courier New', monospace; }
+  #game-canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  .hidden { display: none !important; }
+  .overlay {
+    position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; text-align: center; color: #b8b0a8; background: rgba(2, 2, 4, 0.92);
+  }
+  .title {
+    font-size: clamp(28px, 7vw, 64px); font-weight: 900; letter-spacing: 4px; color: #c81a1a;
+    text-shadow: 0 0 24px rgba(200, 26, 26, 0.55), 3px 3px 0 #1a0505;
+  }
+  .subtitle { margin-top: 10px; font-size: 13px; letter-spacing: 6px; color: #6a6058; }
+  .menu-btn {
+    margin-top: 34px; padding: 14px 46px; font-family: inherit; font-size: 18px; letter-spacing: 4px;
+    color: #e8e0d8; background: #1a0808; border: 1px solid #c81a1a; cursor: pointer;
+  }
+  .menu-btn:hover { background: #2a0c0c; box-shadow: 0 0 18px rgba(200, 26, 26, 0.4); }
+  .controls-hint { margin-top: 26px; font-size: 12px; color: #5a5248; line-height: 1.9; }
+  .ver { position: absolute; bottom: 12px; font-size: 11px; color: #3a342e; letter-spacing: 2px; }
+  #hud { position: fixed; inset: 0; z-index: 20; pointer-events: none; }
+  .bar-wrap { position: absolute; width: 200px; height: 14px; background: rgba(10, 8, 8, 0.7); border: 1px solid #3a3028; }
+  #hp-wrap { left: 16px; bottom: 18px; }
+  #bat-wrap { left: 16px; bottom: 42px; }
+  .bar { height: 100%; transition: width 0.2s; }
+  #hp-bar { background: linear-gradient(90deg, #7a1010, #c81a1a); width: 100%; }
+  #bat-bar { background: linear-gradient(90deg, #7a6a10, #d8c81a); width: 100%; }
+  .bar-label { position: absolute; left: 6px; top: -2px; font-size: 9px; color: #d8d0c8; letter-spacing: 1px; }
+  #objective { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); font-size: 13px; letter-spacing: 2px; color: #b8b0a8; text-shadow: 0 0 8px #000; }
+  #msg { position: absolute; bottom: 90px; left: 50%; transform: translateX(-50%); font-size: 15px; letter-spacing: 1px; color: #e8e0d8; text-shadow: 0 0 10px #000; opacity: 0; transition: opacity 0.4s; white-space: nowrap; }
+  #dmg { position: fixed; inset: 0; z-index: 25; pointer-events: none; background: radial-gradient(ellipse at center, transparent 40%, rgba(160, 10, 10, 0.55) 100%); opacity: 0; }
+  #vignette { position: fixed; inset: 0; z-index: 15; pointer-events: none; background: radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 0, 0.75) 100%); }
+  #death-title { color: #c81a1a; }
+  #win-title { color: #d8c81a; }
+  .stat-line { margin-top: 16px; font-size: 14px; color: #8a8078; letter-spacing: 2px; }
+  #death-overlay { background: rgba(12, 0, 0, 0.94); }
+  #win-overlay { background: rgba(6, 8, 2, 0.94); }
+  /* --- touch --- */
+  #joy-base {
+    position: fixed; left: 26px; bottom: 26px; width: 120px; height: 120px; border-radius: 50%;
+    border: 2px solid rgba(200, 200, 200, 0.25); background: rgba(20, 20, 24, 0.3); z-index: 30; display: none;
+  }
+  #joy-knob {
+    position: absolute; left: 38px; top: 38px; width: 44px; height: 44px; border-radius: 50%;
+    background: rgba(200, 200, 200, 0.35);
+  }
+  .tbtn {
+    position: fixed; right: 22px; z-index: 30; width: 64px; height: 64px; border-radius: 50%;
+    border: 2px solid rgba(200, 200, 200, 0.3); background: rgba(20, 20, 24, 0.35); color: #d8d0c8;
+    font-size: 24px; display: none; align-items: center; justify-content: center; user-select: none;
+  }
+  #btn-light { bottom: 110px; }
+  #btn-run { bottom: 32px; font-size: 20px; }
+  body.touch #joy-base, body.touch .tbtn { display: flex; }
+  #rotate-overlay { z-index: 60; font-size: 15px; letter-spacing: 2px; }
+</style>
+</head>
+<body>
+<canvas id="game-canvas"></canvas>
+<div id="vignette"></div>
+<div id="dmg"></div>
+
+<div id="hud" class="hidden">
+  <div id="bat-wrap" class="bar-wrap"><div id="bat-bar" class="bar"></div><span class="bar-label">ФОНАРЬ</span></div>
+  <div id="hp-wrap" class="bar-wrap"><div id="hp-bar" class="bar"></div><span class="bar-label">ЗДОРОВЬЕ</span></div>
+  <div id="objective">🪙 КАНИСТРЫ: 0/6</div>
+  <div id="msg"></div>
+</div>
+
+<div id="joy-base"><div id="joy-knob"></div></div>
+<div class="tbtn" id="btn-light">🔦</div>
+<div class="tbtn" id="btn-run">БЕГ</div>
+
+<div id="menu-overlay" class="overlay">
+  <div class="title">THE XORROR<br>GAME REBIRTH</div>
+  <div class="subtitle">— ОНИ УЖЕ ЗДЕСЬ —</div>
+  <button class="menu-btn" id="btn-start">ВОЙТИ В ЛЕС</button>
+  <div class="controls-hint">
+    WASD — идти · Shift — бежать · Мышь — осмотр<br>
+    F — фонарик (свет замедляет их, но жрёт батарею) · E — подобрать<br>
+    Собери 6 канистр и запусти генератор в центре леса
+  </div>
+  <div class="ver">THGR v0.1.0 · REBIRTH BUILD</div>
+</div>
+
+<div id="death-overlay" class="overlay hidden">
+  <div class="title" id="death-title">ТЫ МЁРТВ</div>
+  <div class="stat-line" id="death-stat"></div>
+  <button class="menu-btn" id="btn-retry">ПОПРОБОВАТЬ СНОВА</button>
+</div>
+
+<div id="win-overlay" class="overlay hidden">
+  <div class="title" id="win-title">ГЕНЕРАТОР ЗАПУЩЕН</div>
+  <div class="stat-line" id="win-stat"></div>
+  <button class="menu-btn" id="btn-again">ЕЩЁ РАЗ</button>
+</div>
+
+<div id="rotate-overlay" class="overlay hidden">🔄 ПОВЕРНИ ТЕЛЕФОН ГОРИЗОНТАЛЬНО</div>
+
+<script type="module" src="game.js"></script>
+</body>
+</html>
