@@ -590,9 +590,14 @@ function win() {
 }
 function tryInteract() {
   if (!S.playing) return;
+  // подбор канистр теперь автоматический — эта функция осталась для E-совместимости
+  collectNearby();
+}
+
+function collectNearby() {
   for (const c of canisters) {
     if (c.taken) continue;
-    if (c.mesh.position.distanceTo(player.pos) < 2.2) {
+    if (c.mesh.position.distanceTo(player.pos) < 1.9) {
       c.taken = true;
       c.mesh.visible = false;
       S.cans++;
@@ -600,7 +605,7 @@ function tryInteract() {
       updateHud();
       if (S.cans >= CANISTERS) {
         S.genReady = true;
-        showMsg('⚙ ВСЕ КАНИСТРЫ СОБРАНЫ! Беги к генератору в центре (E)');
+        showMsg('⚙ ВСЕ КАНИСТРЫ СОБРАНЫ! Беги к генератору в центре!');
         playScream();
       } else {
         showMsg('🪙 Канистра ' + S.cans + '/' + CANISTERS + ' ... они услышали.');
@@ -608,7 +613,7 @@ function tryInteract() {
       return;
     }
   }
-  if (S.genReady && Math.hypot(player.pos.x, player.pos.z + 2) < 3) {
+  if (S.genReady && Math.hypot(player.pos.x, player.pos.z + 2) < 2.6) {
     playScream();
     win();
   }
@@ -617,7 +622,7 @@ function updateHud() {
   hpBar.style.width = S.hp + '%';
   batBar.style.width = S.battery + '%';
   objectiveEl.textContent = S.genReady
-    ? '⚙ ЗАПУСТИ ГЕНЕРАТОР В ЦЕНТРЕ (E)'
+    ? '⚙ ГЕНЕРАТОР В ЦЕНТРЕ — ПОДХОДИ ВПЛОТНУЮ'
     : '🪙 КАНИСТРЫ: ' + S.cans + '/' + CANISTERS;
 }
 
@@ -684,6 +689,7 @@ function animate() {
     updatePlayer(dt);
     updateMonsters(dt);
     updateCamera(dt);
+    collectNearby();
     for (const c of canisters) {
       if (!c.taken) c.mesh.position.y = 0.35 + Math.sin(S.time * 2 + c.ph) * 0.08;
     }
