@@ -598,8 +598,9 @@ function die() {
 const scareOverlay = document.getElementById('scare-overlay');
 const scareImg = document.getElementById('scare-img');
 let scareT = 0;
-let scareCd = rand(55, 95);
+let scareCd = rand(25, 45);
 let scareFaceURL = null;
+let firstScare = true; // первый близкий контакт — скример гарантированно
 
 function buildScareFace() {
   const c = document.createElement('canvas');
@@ -780,11 +781,15 @@ function updateCamera(dt) {
   const near = Math.min(...monsters.map(m => Math.hypot(m.headPos.x - player.pos.x, m.headPos.z - player.pos.z)));
   playHeartbeat(dt, near < 13 ? 1 - near / 13 : 0);
   if (near < 9 && Math.random() < dt * 0.5) playHiss();
-  // 💀 скример: монстр подкрался очень близко
+  // 💀 скример: первый близкий контакт — гарантированно, дальше — случайно
+  if (firstScare && near < 10) {
+    firstScare = false;
+    jumpscare();
+  }
   scareCd -= dt;
   if (scareCd <= 0) {
-    scareCd = rand(70, 150);
-    if (near < 12) jumpscare();
+    scareCd = rand(60, 120);
+    if (near < 12 && Math.random() < 0.75) jumpscare();
   }
   // тряска камеры
   if (S.shakeT > 0) {
@@ -827,6 +832,10 @@ function animate() {
 // ---------- Старт ----------
 function startGame() {
   initAudio();
+  firstScare = true;
+  scareCd = rand(25, 45);
+  scareOverlay.classList.add('hidden');
+  scareT = 0;
   S.started = true; S.playing = true;
   S.hp = 100; S.battery = 100; S.light = true;
   S.cans = 0; S.genReady = false; S.dead = false; S.won = false; S.time = 0;
