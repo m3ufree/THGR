@@ -399,6 +399,7 @@ function updateMonsters(dt) {
       player.pos.x -= (dx / (d || 1)) * 2.4;
       player.pos.z -= (dz / (d || 1)) * 2.4;
       playScream();
+      S.shakeT = 0.5;
     }
   }
 }
@@ -586,10 +587,104 @@ function die() {
   S.dead = true;
   S.playing = false;
   document.exitPointerLock && document.exitPointerLock();
-  deathStat.textContent = 'канистры: ' + S.cans + '/' + CANISTERS + ' · продержался: ' + Math.floor(S.time) + ' сек';
-  deathOverlay.classList.remove('hidden');
-  if (AC) { master.gain.value = 0.12; setTimeout(() => master && (master.gain.value = 0.5), 400); }
+  jumpscare();
+  setTimeout(() => {
+    deathStat.textContent = 'канистры: ' + S.cans + '/' + CANISTERS + ' · продержался: ' + Math.floor(S.time) + ' сек';
+    deathOverlay.classList.remove('hidden');
+  }, 1000);
+  if (AC) { master.gain.value = 0.12; setTimeout(() => master && (master.gain.value = 0.5), 1200); }
 }
+// ---------- СКРИМЕР 💀 ----------
+const scareOverlay = document.getElementById('scare-overlay');
+const scareImg = document.getElementById('scare-img');
+let scareT = 0;
+let scareCd = rand(55, 95);
+let scareFaceURL = null;
+
+function buildScareFace() {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 512;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, 512, 512);
+  // бледное лицо
+  ctx.fillStyle = '#cfc8be';
+  ctx.beginPath(); ctx.ellipse(256, 270, 150, 205, 0.03, 0, Math.PI * 2); ctx.fill();
+  const grad = ctx.createRadialGradient(256, 270, 60, 256, 270, 215);
+  grad.addColorStop(0, 'rgba(0,0,0,0)');
+  grad.addColorStop(1, 'rgba(0,0,0,0.8)');
+  ctx.fillStyle = grad;
+  ctx.beginPath(); ctx.ellipse(256, 270, 150, 205, 0.03, 0, Math.PI * 2); ctx.fill();
+  // провалы глазниц
+  ctx.fillStyle = '#000';
+  ctx.beginPath(); ctx.ellipse(194, 215, 36, 50, 0.12, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(318, 215, 36, 50, -0.12, 0, Math.PI * 2); ctx.fill();
+  // зрачки-точки
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(190, 209, 8, 8);
+  ctx.fillRect(314, 209, 8, 8);
+  // разинутый рваный рот
+  ctx.fillStyle = '#050202';
+  ctx.beginPath(); ctx.ellipse(256, 365, 54, 88, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#b8ac9c';
+  for (let i = 0; i < 6; i++) ctx.fillRect(214 + i * 16, 288 + (i % 2 ? 7 : 0), 9, 17);
+  // потёки
+  ctx.strokeStyle = '#7a0e0e';
+  ctx.lineWidth = 6;
+  for (let i = 0; i < 8; i++) {
+    const x = rand(120, 395);
+    ctx.beginPath();
+    ctx.moveTo(x, rand(300, 380));
+    ctx.lineTo(x + rand(-9, 9), rand(435, 505));
+    ctx.stroke();
+  }
+  // шум
+  ctx.fillStyle = 'rgba(0,0,0,0.18)';
+  for (let i = 0; i < 700; i++) ctx.fillRect(rand(0, 512), rand(0, 512), 2, 2);
+  return c.toDataURL();
+}
+
+function jumpscare() {
+  if (S.dead && !scareT) { /* смерть уже скримерит */ }
+  if (!scareFaceURL) scareFaceURL = buildScareFace();
+  scareImg.src = scareFaceURL;
+  scareImg.style.animation = 'none';
+  void scareImg.offsetWidth;
+  scareImg.style.animation = '';
+  scareOverlay.classList.remove('hidden');
+  playScareScream();
+  S.shakeT = 1.2;
+  scareT = 0.9;
+  if (navigator.vibrate) { try { navigator.vibrate([150, 60, 350]); } catch (e) {} }
+}
+
+function playScareScream() {
+  if (!AC) return;
+  const t = AC.currentTime;
+  for (let k = 0; k < 5; k++) {
+    const o = AC.createOscillator();
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(rand(700, 1250), t);
+    o.frequency.exponentialRampToValueAtTime(rand(80, 170), t + 0.75);
+    const g = AC.createGain();
+    g.gain.setValueAtTime(0.22, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.85);
+    o.connect(g); g.connect(master);
+    o.start(t); o.stop(t + 0.9);
+  }
+  const buf = AC.createBuffer(1, AC.sampleRate * 0.5, AC.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 1.4);
+  const src = AC.createBufferSource();
+  src.buffer = buf;
+  const f = AC.createBiquadFilter();
+  f.type = 'highpass'; f.frequency.value = 850;
+  const g = AC.createGain();
+  g.gain.value = 0.55;
+  src.connect(f); f.connect(g); g.connect(master);
+  src.start(t);
+}
+
 function win() {
   S.won = true;
   S.playing = false;
@@ -685,6 +780,21 @@ function updateCamera(dt) {
   const near = Math.min(...monsters.map(m => Math.hypot(m.headPos.x - player.pos.x, m.headPos.z - player.pos.z)));
   playHeartbeat(dt, near < 13 ? 1 - near / 13 : 0);
   if (near < 9 && Math.random() < dt * 0.5) playHiss();
+  // 💀 скример: монстр подкрался очень близко
+  scareCd -= dt;
+  if (scareCd <= 0) {
+    scareCd = rand(70, 150);
+    if (near < 12) jumpscare();
+  }
+  // тряска камеры
+  if (S.shakeT > 0) {
+    S.shakeT = Math.max(0, S.shakeT - dt);
+    camera.position.x += (Math.random() - 0.5) * S.shakeT * 0.55;
+    camera.position.y += (Math.random() - 0.5) * S.shakeT * 0.55;
+    camera.rotation.z = (Math.random() - 0.5) * S.shakeT * 0.09;
+  } else {
+    camera.rotation.z = 0;
+  }
 }
 
 // ---------- Цикл ----------
@@ -695,6 +805,10 @@ function animate() {
   const dt = Math.min(0.05, clock.getDelta());
   if (S.playing && !S.dead && !S.won) {
     S.time += dt;
+    if (scareT > 0) {
+      scareT -= dt;
+      if (scareT <= 0) scareOverlay.classList.add('hidden');
+    }
     updatePlayer(dt);
     updateMonsters(dt);
     updateCamera(dt);
