@@ -488,23 +488,32 @@ document.addEventListener('pointerlockchange', () => {
   if (!document.pointerLockElement && S.started && !IS_TOUCH) S.playing = false;
 });
 document.addEventListener('mousemove', (e) => {
-  if (document.pointerLockElement !== canvas) return;
-  player.yaw -= e.movementX * 0.0023;
-  player.pitch = clamp(player.pitch - e.movementY * 0.0023, -1.35, 1.35);
+  if (document.pointerLockElement === canvas) {
+    player.yaw -= e.movementX * 0.0023;
+    player.pitch = clamp(player.pitch - e.movementY * 0.0023, -1.35, 1.35);
+  } else if (mouseDrag.on && S.playing) {
+    // запасной вариант: осмотр с зажатой ЛКМ, если pointer lock не сработал
+    player.yaw -= (e.clientX - mouseDrag.x) * 0.004;
+    player.pitch = clamp(player.pitch - (e.clientY - mouseDrag.y) * 0.004, -1.35, 1.35);
+    mouseDrag.x = e.clientX; mouseDrag.y = e.clientY;
+  }
 });
+const mouseDrag = { on: false, x: 0, y: 0 };
+window.addEventListener('mousedown', (e) => { if (S.playing && e.button === 0) { mouseDrag.on = true; mouseDrag.x = e.clientX; mouseDrag.y = e.clientY; } });
+window.addEventListener('mouseup', () => { mouseDrag.on = false; });
 
-// touch
+// touch — слушаем window, иначе джойстик-див перехватывает касания и канвас их не видит
 const touchInput = { moveId: null, lookId: null, mx: 0, mz: 0, lx: 0, ly: 0 };
 const JOY_R = 46;
 let joyCenter = { x: 0, y: 0 };
-canvas.addEventListener('touchstart', (e) => {
-  if (!S.playing) return;
+window.addEventListener('touchstart', (e) => {
+  if (!S.started || !S.playing) return;
   for (const t of e.changedTouches) {
-    if (t.target.closest && t.target.closest('.tbtn')) continue;
+    if (t.target.closest && t.target.closest('.tbtn, .menu-btn, .overlay')) continue;
     e.preventDefault();
     const r = joyBase.getBoundingClientRect();
     joyCenter = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-    if (touchInput.moveId === null && Math.hypot(t.clientX - joyCenter.x, t.clientY - joyCenter.y) < 130) {
+    if (touchInput.moveId === null && Math.hypot(t.clientX - joyCenter.x, t.clientY - joyCenter.y) < 150) {
       touchInput.moveId = t.identifier;
     } else if (touchInput.lookId === null) {
       touchInput.lookId = t.identifier;
@@ -512,7 +521,7 @@ canvas.addEventListener('touchstart', (e) => {
     }
   }
 }, { passive: false });
-canvas.addEventListener('touchmove', (e) => {
+window.addEventListener('touchmove', (e) => {
   for (const t of e.changedTouches) {
     if (t.identifier === touchInput.moveId) {
       e.preventDefault();
@@ -531,7 +540,7 @@ canvas.addEventListener('touchmove', (e) => {
     }
   }
 }, { passive: false });
-canvas.addEventListener('touchend', (e) => {
+window.addEventListener('touchend', (e) => {
   for (const t of e.changedTouches) {
     if (t.identifier === touchInput.moveId) {
       touchInput.moveId = null; touchInput.mx = 0; touchInput.mz = 0;
